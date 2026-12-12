@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: check generated syscall tables are up to date
+        run: make generate && git diff --exit-code
+      - run: make fmt vet staticcheck test build
+      - name: smoke test inside docker
+        run: |
+          docker run --rm -v "$PWD/amicontained2:/amicontained2:ro" alpine /amicontained2 | tee out.txt
+          grep -q '^Container Runtime: docker$' out.txt
+      - run: make cross
+
+  image:
+    name: build image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false

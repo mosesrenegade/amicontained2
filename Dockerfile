@@ -1,33 +1,18 @@
-FROM golang:alpine as builder
-MAINTAINER Jessica Frazelle <jess@linux.com>
+# syntax=docker/dockerfile:1
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS builder
 
-ENV PATH /go/bin:/usr/local/go/bin:$PATH
-ENV GOPATH /go
+RUN apk add --no-cache bash git make
 
-RUN	apk add --no-cache \
-	bash \
-	ca-certificates
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
 
-COPY . /go/src/github.com/genuinetools/amicontained
+COPY . .
+ARG TARGETOS TARGETARCH
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH make static
 
-RUN set -x \
-	&& apk add --no-cache --virtual .build-deps \
-		git \
-		gcc \
-		libc-dev \
-		libgcc \
-		make \
-	&& cd /go/src/github.com/genuinetools/amicontained \
-	&& make static \
-	&& mv amicontained /usr/bin/amicontained \
-	&& apk del .build-deps \
-	&& rm -rf /go \
-	&& echo "Build complete."
+FROM scratch
 
-FROM alpine:latest
+COPY --from=builder /src/amicontained2 /usr/bin/amicontained2
 
-COPY --from=builder /usr/bin/amicontained /usr/bin/amicontained
-COPY --from=builder /etc/ssl/certs/ /etc/ssl/certs
-
-ENTRYPOINT [ "amicontained" ]
-CMD [ "--help" ]
+ENTRYPOINT [ "/usr/bin/amicontained2" ]
